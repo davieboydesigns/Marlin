@@ -34,7 +34,7 @@ jobs:
           p = sorted(candidates, key=lambda p: len(str(p)))[0]
           print('Using:', p)
 
-          for name in ['Configuration.h', 'Configuration_adv.h']:
+          for name in [f.name for f in p.parent.glob('*.h')]:
               shutil.copy(p.parent / name, Path('Marlin') / name)
 
           def configure(file, settings):
