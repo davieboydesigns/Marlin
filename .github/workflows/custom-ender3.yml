@@ -1,0 +1,81 @@
+name: Custom Ender-3 Firmware
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/custom-ender3.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download configurations
+        run: |
+          git clone --depth 1 -b bugfix-2.1.x https://github.com/MarlinFirmware/Configurations.git /tmp/configs
+
+      - name: Configure Ender-3
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import shutil
+
+          root = Path('/tmp/configs/config/examples/Creality/Ender-3')
+          candidates = [
+              p for p in root.rglob('Configuration.h')
+              if re.search(r'#define\s+MOTHERBOARD\s+BOARD_CREALITY_V4\b', p.read_text())
+              or '422' in str(p)
+              or '4.2.2' in str(p)
+          ]
+          assert candidates, 'Matching configuration not found'
+          p = sorted(candidates, key=lambda p: len(str(p)))[0]
+          print('Using:', p)
+
+          for name in ['Configuration.h', 'Configuration_adv.h']:
+              shutil.copy(p.parent / name, Path('Marlin') / name)
+
+          def configure(file, settings):
+              p = Path(file)
+              s = p.read_text()
+              for key, value in settings.items():
+                  pattern = r'(?m)^[ \t]*(?://[ \t]*)?#define[ \t]+' + key + r'\b[^\n]*'
+                  s, count = re.subn(pattern, '#define ' + key + ' ' + value, s, count=1)
+                  assert count, 'Missing setting: ' + key
+              p.write_text(s)
+
+          configure('Marlin/Configuration.h', {
+              'TEMP_SENSOR_0': '1',
+              'TEMP_SENSOR_BED': '1',
+              'DEFAULT_AXIS_STEPS_PER_UNIT': '{ 80, 80, 400, 93.01 }',
+              'DEFAULT_MAX_FEEDRATE': '{ 300, 300, 5, 25 }',
+              'DEFAULT_MAX_ACCELERATION': '{ 3000, 3000, 100, 1000 }',
+              'DEFAULT_ACCELERATION': '1000',
+              'DEFAULT_TRAVEL_ACCELERATION': '1500',
+              'HEATER_0_MAXTEMP': '250',
+              'EEPROM_SETTINGS': '',
+              'THERMAL_PROTECTION_HOTENDS': '',
+              'THERMAL_PROTECTION_BED': '',
+              'MESH_BED_LEVELING': ''
+          })
+
+          configure('Marlin/Configuration_adv.h', {
+              'INPUT_SHAPING_X': '',
+              'INPUT_SHAPING_Y': ''
+          })
+          PY
+
+      - name: Install compiler
+        run: python3 -m pip install platformio
+
+      - name: Compile firmware
+        run: pio run -e STM32F103RE_creality
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ender3-Custom-Marlin
+          path: .pio/build/STM32F103RE_creality/*.bin
+          if-no-files-found: error
