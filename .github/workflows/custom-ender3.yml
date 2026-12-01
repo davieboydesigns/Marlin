@@ -55,6 +55,7 @@ jobs:
               'DEFAULT_ACCELERATION': '1000',
               'DEFAULT_TRAVEL_ACCELERATION': '1500',
               'HEATER_0_MAXTEMP': '250',
+              'PREHEAT_2_TEMP_HOTEND': '230',
               'EEPROM_SETTINGS': '',
               'THERMAL_PROTECTION_HOTENDS': '',
               'THERMAL_PROTECTION_BED': '',
